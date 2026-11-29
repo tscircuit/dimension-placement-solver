@@ -6,14 +6,6 @@ import type {
   PcbPanel,
 } from "circuit-json"
 
-interface PositionedElement {
-  id: string
-  type: "pcb_component" | "pcb_group" | "pcb_board" | "pcb_panel"
-  center: { x: number; y: number }
-  width: number
-  height: number
-}
-
 // Represents a positional relationship between two elements
 export interface NormalizedAnchorOffset {
   from: { x: number; y: number }
@@ -44,20 +36,6 @@ export const normalizeAnchorOffsets = (
     if (elm.type === "pcb_panel") elements_by_id[elm.pcb_panel_id] = elm
   }
 
-  const getPosElm = (id: string): PositionedElement | null => {
-    const elm = elements_by_id[id]
-    if (!elm) return null
-    if (elm.width === undefined || elm.height === undefined) return null
-    // All these types have a center, width and height
-    return {
-      id,
-      type: elm.type,
-      center: elm.center,
-      width: elm.width,
-      height: elm.height,
-    }
-  }
-
   for (const elm of pcb_elements_with_id) {
     let parent_id: string | undefined
     let child_id: string | undefined
@@ -73,10 +51,10 @@ export const normalizeAnchorOffsets = (
     } else if (elm.type === "pcb_board") {
       if (elm.position_mode === "relative_to_panel_anchor") {
         child_id = elm.pcb_board_id
-        const panel = pcb_elements_with_id.find((e) => e.type === "pcb_panel")
-        if (panel) {
-          parent_id = panel.pcb_panel_id
-        }
+        const fallback_panel = pcb_elements_with_id.find(
+          (e) => e.type === "pcb_panel",
+        )
+        parent_id = elm.pcb_panel_id ?? fallback_panel?.pcb_panel_id
       }
     }
 
@@ -88,13 +66,21 @@ export const normalizeAnchorOffsets = (
       elm.display_offset_x !== undefined &&
       elm.display_offset_y !== undefined
     ) {
-      const child = getPosElm(child_id)
-      const parent = getPosElm(parent_id)
+      const child = elements_by_id[child_id]
+      const parent = elements_by_id[parent_id]
 
       if (child && parent) {
+        const parent_anchor =
+          "anchor_position" in parent && parent.anchor_position
+            ? parent.anchor_position
+            : parent.center
+        const child_anchor =
+          "anchor_position" in child && child.anchor_position
+            ? child.anchor_position
+            : child.center
         normalized_offsets.push({
-          from: parent.center,
-          to: child.center,
+          from: parent_anchor,
+          to: child_anchor,
           offset: { x: elm.display_offset_x, y: elm.display_offset_y },
         })
       }
